@@ -1,3 +1,15 @@
+# Contents
+
+- [Basics](#basics)
+  - [AndroidManifest.xml](#androidmanifestxml)
+  - [Chan Implementation](#chan-implementation)
+- [Examples](#examples)
+  - [ChanLocator Implementation](#chanlocator-implementation)
+
+To be continued...
+
+# Foreword
+
 For the first I want to warn you that it's not easy to make an extension from scratch. But it's not a problem: there are a lot of ready extensions in my repositories. All that you need is download them and change them a little.
 
 | Imageboard Software | Extension Implementation | Comment |
