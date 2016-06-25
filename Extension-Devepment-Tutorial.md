@@ -37,7 +37,7 @@ dependencies {
 
 There is an example of Android Manifest file:
 
-```
+```xml
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
 	package="com.mishiranu.dashchan.chan.dvach"
 	android:versionCode="1"
@@ -144,3 +144,139 @@ If your extensions supports posting, you also must provide `CommentEditor` insta
 This is the hardest part to implement. Every method of this class called by the client to perform requests to the server and handle response.
 
 Read the Javadoc to understand what methods, when and how you must implement.
+
+## Examples
+
+### ChanLocator Implementation
+
+#### Constructor
+
+For example, the `iichan.hk` imageboard has 3 domains: `iichan.hk`, `n.iichan.hk` and `on.iichan.hk`. You can define them in constructor:
+
+```java
+addChanHost("iichan.hk");
+addChanHost("n.iichan.hk");
+addChanHost("on.iichan.hk");
+```
+
+In this case user can choose a preferred domain name in applications preferences.
+
+In addition this imageboard can be accessed from `iichan.moe`, `closed.iichan.hk`, but without posting, so you can tell client to transform these links to user chosen one. These links will be not available in application preferences:
+
+```java
+addConvertableChanHost("iichan.moe");
+addConvertableChanHost("closed.iichan.hk");
+```
+
+If your imageboard supports HTTPS, you can specify it using `setHttpsMode(HttpsMode.CONFIGURABLE);` in constructor.
+
+#### Working With Links
+
+Let's see what links there are on your imageboard. In case of `iichan.hk`:
+
+- 0 board page [1]: `http://iichan.hk/b/`
+- 0 board page [2]: `http://iichan.hk/b/index.html`
+- N board page: `http://iichan.hk/b/2.html`
+- Catalog page: `http://iichan.hk/b/catalogue.html`
+- Thread page: `http://iichan.hk/b/res/100500.html`
+- Post in thread [1]: `http://iichan.hk/b/res/100500.html#100500`
+- Post in thread [2]: `http://iichan.hk/b/res/100500.html#i100500`
+- Attachment: `http://iichan.hk/b/src/1400000000000.png`
+
+##### Implementing `isBoardUri`, `isThreadUri` and `isAttachmentUri` methods
+
+You can do it using regular expressions for path. There is a convenient method to do it: `isPathMatches`.
+
+- Pattern for board path: `/\w+(/((index|catalogue|\d+)\.html)?)?`
+- Pattern for thread path: `/\w+/res/\d+\.html`
+- Pattern for attachment path: `/\w+/src/\d+\.\w+`
+
+So this is how you should use them:
+
+```java
+private static final Pattern BOARD_PATH = Pattern.compile("/\\w+(?:/(?:(?:index|catalogue|\\d+)\\.html)?)?");
+private static final Pattern THREAD_PATH = Pattern.compile("/\\w+/res/\\d+\\.html");
+private static final Pattern ATTACHMENT_PATH = Pattern.compile("/\\w+/src/\\d+\\.\\w+");
+
+@Override
+public boolean isBoardUri(Uri uri)
+{
+    return isChanHostOrRelative(uri) && isPathMatches(uri, BOARD_PATH);
+}
+
+@Override
+public boolean isThreadUri(Uri uri)
+{
+    return isChanHostOrRelative(uri) && isPathMatches(uri, THREAD_PATH);
+}
+
+@Override
+public boolean isAttachmentUri(Uri uri)
+{
+    return isChanHostOrRelative(uri) && isPathMatches(uri, ATTACHMENT_PATH);
+}
+```
+
+##### Implementing `getBoardName`, `getThreadNumber` and `getPostNumber` methods
+
+These methods can be called for all types of URI: board, thread or attachment.
+
+In case of board name you can just extract it from the first path segment:
+
+```java
+@Override
+public String getBoardName(Uri uri)
+{
+   List<String> segments = uri.getPathSegments();
+   if (segments.size() > 0) return segments.get(0);
+   return null;
+}
+```
+
+The thread number is harder because it only present in thread URI. You can modify the regex above and extract thread number using it (added group parentheses around \d+ in the end of pattern). Also there is a convenient method `getGroupValue` for fast extracting group value.
+
+```java
+private static final Pattern THREAD_PATH = Pattern.compile("/\\w+/(?:arch/)?res/(\\d+)\\.html");
+
+@Override
+public String getThreadNumber(Uri uri)
+{
+    return uri != null ? getGroupValue(uri.getPath(), THREAD_PATH, 1) : null;
+}
+```
+
+The post number contains in thread URI fragment: `#100500` or `#i100500`. In case of `i` I can just return a substring:
+
+```java
+@Override
+public String getPostNumber(Uri uri)
+{
+   String fragment = uri.getFragment();
+   if (fragment != null && fragment.startsWith("i")) return fragment.substring(1);
+   return fragment;
+}
+```
+
+##### URI Building
+
+ChanLocator also must build URI. It's not too hard, there are some convenient methods such as `buildPath` and `buildQuery` to do it:
+
+```java
+@Override
+public Uri createBoardUri(String boardName, int pageNumber)
+{
+    return pageNumber > 0 ? buildPath(boardName, pageNumber + ".html") : buildPath(boardName, "");
+}
+
+@Override
+public Uri createThreadUri(String boardName, String threadNumber)
+{
+    return buildPath(boardName, "res", threadNumber + ".html");
+}
+
+@Override
+public Uri createPostUri(String boardName, String threadNumber, String postNumber)
+{
+    return createThreadUri(boardName, threadNumber).buildUpon().fragment(postNumber).build();
+}
+```
