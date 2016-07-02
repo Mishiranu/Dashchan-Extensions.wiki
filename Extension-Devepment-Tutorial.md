@@ -399,7 +399,76 @@ These methods work with `boolean`, `int` and `String` types.
 
 ### ChanMarkup Implementation
 
+#### Constructor
 
+During construction you can tell HTML parser how to handle posts comment.
+
+For example, `<b>...</b>` tags are used for bold text, `<i>...</i>` for italic, `<span class="unkfunc">...</span>` for quotes and `<span class="spoiler">...</span>` for spoilers:
+
+```java
+addTag("b", TAG_BOLD);
+addTag("i", TAG_ITALIC);
+addTag("span", "unkfunc", TAG_QUOTE);
+addTag("span", "spoiler", TAG_SPOILER);
+```
+
+#### CommentEditor
+
+This class is used when user makes a post. For example, `[b]...[/b]` tag is used for bold text, `[i]...[/i]` tag is used for italic and '[spoiler]...[/spoiler]' is used for spoilers:
+
+```java
+@Override
+public CommentEditor obtainCommentEditor(String boardName)
+{
+    CommentEditor commentEditor = new CommentEditor();
+    commentEditor.addTag(TAG_BOLD, "[b]", "[/b]");
+    commentEditor.addTag(TAG_ITALIC, "[i]", "[/i]");
+    commentEditor.addTag(TAG_SPOILER, "[spoiler]", "[/spoiler]");
+    return commentEditor;
+}
+```
+
+The quotes are always formatted with `>` in the beginning of the line.
+
+There are some ready comment editors in API. For example, for BBCodes which is named `BulletinBoardCodeCommentEditor`. So you can simplify the method above:
+
+```java
+@Override
+public CommentEditor obtainCommentEditor(String boardName)
+{
+    return new CommentEditor.BulletinBoardCodeCommentEditor();
+}
+```
+
+You also must specify what tags your client supported. There is a `isTagSupported` method for this purpose you should override. In case of bold, italic and spoilers:
+
+```java
+private static final int SUPPORTED_TAGS = TAG_BOLD | TAG_ITALIC | TAG_SPOILER;
+
+@Override
+public boolean isTagSupported(String boardName, int tag)
+{
+    return (SUPPORTED_TAGS & tag) == tag;
+}
+```
+
+You can use bit operations for `TAG_*` constants. The quotation tag is always supported.
+
+#### Post Parsing Acceleration
+
+This is not necessary, but highly desirable to implement `obtainPostLinkThreadPostNumbers` method. This method is used to extract thread number and post number from comment link. `ChanLocator` can do it by default, but you can make it faster just implementing this method:
+
+```java
+private static final Pattern THREAD_LINK = Pattern.compile("(\\d+).html(?:#(\\d+))?$");
+
+@Override
+public Pair<String, String> obtainPostLinkThreadPostNumbers(String uriString)
+{
+    Matcher matcher = THREAD_LINK.matcher(uriString);
+    if (matcher.find()) return new Pair<>(matcher.group(1), matcher.group(2));
+    return null;
+}
+```
 
 ### Working With Post Model
 
