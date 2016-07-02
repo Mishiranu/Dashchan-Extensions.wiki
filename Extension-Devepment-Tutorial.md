@@ -5,6 +5,9 @@
   - [Chan Implementation](#chan-implementation)
 - [Examples](#examples)
   - [ChanLocator Implementation](#chanlocator-implementation)
+  - [ChanConfiguration Implementation](#chanconfiguration-implementation)
+  - [ChanMarkup Implementation](#chanmarkup-implementation)
+  - [Working With Post Model](#working-with-post-model)
 
 To be continued...
 
@@ -292,3 +295,118 @@ public Uri createPostUri(String boardName, String threadNumber, String postNumbe
     return createThreadUri(boardName, threadNumber).buildUpon().fragment(postNumber).build();
 }
 ```
+
+### ChanConfiguration Implementation
+
+#### Constructor
+
+For example, the `2ch.hk` imageboard can read thread partially, read single post knowing its number and read posts count (which is important for thread watcher). Using `request` method you can request these options:
+
+```java
+request(OPTION_READ_THREAD_PARTIALLY);
+request(OPTION_READ_SINGLE_POST);
+request(OPTION_READ_POSTS_COUNT);
+```
+
+You also can specify a default name and bump limit for all boards:
+
+```java
+setDefaultName("Аноним");
+setBumpLimit(500);
+```
+
+#### Dynamic Configuration
+
+Sometimes client can request some information about your extension. For example, your extension supports reading catalog, posting and sending reports. This configuration is dynamic and can differ on different boards. You can provide it overriding the `obtainBoardConfiguration` method:
+
+```java
+@Override
+public Board obtainBoardConfiguration(String boardName)
+{
+    Board board = new Board();
+    board.allowCatalog = true;
+    board.allowPosting = true;
+    board.allowReporting = true;
+    return board;
+}
+```
+
+In this case client can request from you more detailed information for posting and reporting using `obtainPostingConfiguration` and `obtainReportingConfiguration` methods. For example:
+
+```java
+@Override
+public Posting obtainPostingConfiguration(String boardName, boolean replying)
+{
+    Posting posting = new Posting();
+    posting.allowName = true;
+    posting.allowTripcode = true;
+    posting.allowEmail = true;
+    posting.allowSubject = true;
+    posting.optionSage = true;
+    posting.attachmentCount = 1;
+    posting.attachmentMimeTypes.add("image/*");
+    posting.attachmentMimeTypes.add("video/webm");
+    return posting;
+}
+
+@Override
+public Reporting obtainReportingConfiguration(String boardName)
+{
+    Reporting reporting = new Reporting();
+    reporting.comment = true;
+    reporting.multiplePosts = true;
+    return reporting;
+}
+```
+
+Sometimes your configuration may depend on information you retrieved from site. For example, some boards doesn't support names and emails. You can store this data in client storage. For the first, create constants:
+
+```java
+private static final String KEY_NAMES_ENABLED = "names_enabled";
+private static final String KEY_TRIPCODES_ENABLED = "tripcodes_enabled";
+private static final String KEY_EMAILS_ENABLED = "emails_enabled";
+```
+
+Then modify `obtainPostingConfiguration` method using `get` method to access your storage data:
+
+```java
+@Override
+public Posting obtainPostingConfiguration(String boardName, boolean replying)
+{
+    Posting posting = new Posting();
+    posting.allowName = get(boardName, KEY_NAMES_ENABLED, true);
+    posting.allowTripcode = posting.allowName;
+    posting.allowEmail = get(boardName, KEY_EMAILS_ENABLED, true);
+    posting.allowSubject = true;
+    posting.optionSage = true;
+    posting.attachmentCount = 1;
+    posting.attachmentMimeTypes.add("image/*");
+    posting.attachmentMimeTypes.add("video/webm");
+    return posting;
+}
+```
+
+Using `set` method you can edit these parameters where you need:
+
+```java
+boolean namesEnabled = ...;
+boolean emailsEnabled = ...;
+set(boardName, KEY_NAMES_ENABLED, namesEnabled);
+set(boardName, KEY_EMAILS_ENABLED, emailsEnabled);
+```
+
+These methods work with `boolean`, `int` and `String` types.
+
+### ChanMarkup Implementation
+
+
+
+### Working With Post Model
+
+Every `Post` item has its own post number. You can specify it using `setPostNumber` method.
+
+Every `Post` item which is not an original post has a "link" with original post. This link is named parent post number. You can specify it using `setParentPostNumber` method. You must specify it for **all** posts which are not original.
+
+In most cases the number of original post is a thread number. But in some rare cases they are differ. You can specify thread number using `setThreadNumber` method.
+
+So, if client requests the thread from your extension, you must provide an array of posts, where the first post is original and the rest posts are not. If client requests a single post, you can specify the posts original post number, so client can understand, whether your provided post is original.
